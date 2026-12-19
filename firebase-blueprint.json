@@ -1,0 +1,105 @@
+{
+  "entities": {
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "A cafe or restaurant ingredient or kitchen supply item with stock thresholds, barcode SKU, vendor link, and expiry/best-before tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID" },
+        "name": { "type": "string", "description": "Ingredient or supply name (1-100 chars)" },
+        "sku": { "type": "string", "description": "Barcode, UPC, EAN, or internal SKU (0-64 chars)" },
+        "category": {
+          "type": "string",
+          "enum": ["PRODUCE", "DAIRY", "DRY_GOODS", "COFFEE_TEA", "PROTEIN", "BEVERAGE", "SUPPLIES", "OTHER"],
+          "description": "Kitchen inventory category"
+        },
+        "storageLocation": {
+          "type": "string",
+          "enum": ["WALK_IN", "DRY_STORAGE", "FREEZER", "BAR_STATION", "PREP_LINE"],
+          "description": "Storage zone inside the restaurant or cafe"
+        },
+        "quantity": { "type": "number", "description": "Current stock quantity on hand" },
+        "parLevel": { "type": "number", "description": "Target par level for replenishment" },
+        "reorderPoint": { "type": "number", "description": "Low-stock alert threshold" },
+        "unit": { "type": "string", "description": "Measurement unit (e.g., kg, L, pcs, bags)" },
+        "unitCost": { "type": "number", "description": "Cost per unit for purchase order estimation" },
+        "dateType": {
+          "type": "string",
+          "enum": ["EXPIRY", "BEST_BEFORE", "NONE"],
+          "description": "Type of shelf-life date tracked"
+        },
+        "expiryDateMillis": { "type": "integer", "description": "Optional UTC epoch milliseconds for expiry or best-before date" },
+        "vendorId": { "type": "string", "description": "Optional linked vendor document ID" },
+        "vendorName": { "type": "string", "description": "Denormalized vendor display name" },
+        "notes": { "type": "string", "description": "Batch notes or kitchen handling instructions" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "name", "sku", "category", "storageLocation",
+        "quantity", "parLevel", "reorderPoint", "unit", "unitCost",
+        "dateType", "vendorId", "vendorName", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "Vendor": {
+      "title": "Vendor",
+      "description": "A restaurant or cafe ingredient/supply vendor with contact details and delivery lead time.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID" },
+        "name": { "type": "string", "description": "Vendor business name (1-100 chars)" },
+        "contactName": { "type": "string", "description": "Primary sales rep or contact person" },
+        "phone": { "type": "string", "description": "Vendor phone number" },
+        "email": { "type": "string", "description": "Vendor order email address" },
+        "category": { "type": "string", "description": "Primary supply category" },
+        "leadTimeDays": { "type": "integer", "description": "Typical delivery lead time in days" },
+        "notes": { "type": "string", "description": "Delivery windows, minimum order, or account notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "name", "contactName", "phone", "email",
+        "category", "leadTimeDays", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "PurchaseOrder": {
+      "title": "PurchaseOrder",
+      "description": "A supplier purchase order containing up to 50 line items and lifecycle status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID" },
+        "poNumber": { "type": "string", "description": "Human-readable PO number (e.g., PO-2026-1042)" },
+        "vendorId": { "type": "string", "description": "Optional linked vendor document ID" },
+        "vendorName": { "type": "string", "description": "Vendor name for the order" },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "SENT", "RECEIVED", "CANCELLED"],
+          "description": "Order lifecycle status"
+        },
+        "lines": { "type": "array", "description": "Bounded list (max 50) of line item maps" },
+        "totalAmount": { "type": "number", "description": "Total estimated cost of the order" },
+        "notes": { "type": "string", "description": "Delivery instructions or kitchen notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "poNumber", "vendorId", "vendorName", "status",
+        "lines", "totalAmount", "notes", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/inventory_items/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "User-scoped kitchen ingredients and supplies inventory"
+    },
+    "/users/{userId}/vendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/Vendor" },
+      "description": "User-scoped supplier and vendor directory"
+    },
+    "/users/{userId}/purchase_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrder" },
+      "description": "User-scoped purchase orders generated for vendors"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">StockLine</string>
+    <string name="tagline">Kitchen &amp; Cafe Inventory Ops</string>
+    <string name="auth_headline">Precision stock control for every shift</string>
+    <string name="auth_subtitle">Scan barcodes, catch low stock and expiring batches in real time, and fire off vendor purchase orders from the prep line.</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="nav_alerts">Alerts</string>
+    <string name="nav_inventory">Stock</string>
+    <string name="nav_scan">Scan</string>
+    <string name="nav_vendors">Vendors</string>
+    <string name="nav_orders">Orders</string>
+    <string name="action_add_item">Add Item</string>
+    <string name="action_add_vendor">Add Vendor</string>
+    <string name="action_new_po">New PO</string>
+    <string name="camera_permission_title">Camera access for barcode scanning</string>
+    <string name="camera_permission_rationale">Allow camera access to scan UPC, EAN, and QR labels on deliveries and prep containers, or enter a barcode manually below.</string>
+    <string name="camera_permission_grant">Enable Camera</string>
+</resources>

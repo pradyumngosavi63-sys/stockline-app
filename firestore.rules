@@ -1,0 +1,174 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidInventoryItem(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.sku is string && data.sku.size() <= 64 &&
+             data.category is string && data.category in ['PRODUCE', 'DAIRY', 'DRY_GOODS', 'COFFEE_TEA', 'PROTEIN', 'BEVERAGE', 'SUPPLIES', 'OTHER'] &&
+             data.storageLocation is string && data.storageLocation in ['WALK_IN', 'DRY_STORAGE', 'FREEZER', 'BAR_STATION', 'PREP_LINE'] &&
+             data.quantity is number && data.quantity >= 0 && data.quantity <= 1000000 &&
+             data.parLevel is number && data.parLevel >= 0 && data.parLevel <= 1000000 &&
+             data.reorderPoint is number && data.reorderPoint >= 0 && data.reorderPoint <= 1000000 &&
+             data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 24 &&
+             data.unitCost is number && data.unitCost >= 0 && data.unitCost <= 1000000 &&
+             data.dateType is string && data.dateType in ['EXPIRY', 'BEST_BEFORE', 'NONE'] &&
+             (!('expiryDateMillis' in data) || data.expiryDateMillis == null || (data.expiryDateMillis is int && data.expiryDateMillis >= 0)) &&
+             data.vendorId is string && data.vendorId.size() <= 128 &&
+             data.vendorName is string && data.vendorName.size() <= 100 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidVendor(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.contactName is string && data.contactName.size() <= 80 &&
+             data.phone is string && data.phone.size() <= 40 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.category is string && data.category.size() <= 50 &&
+             data.leadTimeDays is int && data.leadTimeDays >= 0 && data.leadTimeDays <= 365 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPurchaseOrder(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.poNumber is string && data.poNumber.size() >= 1 && data.poNumber.size() <= 40 &&
+             data.vendorId is string && data.vendorId.size() <= 128 &&
+             data.vendorName is string && data.vendorName.size() >= 1 && data.vendorName.size() <= 100 &&
+             data.status is string && data.status in ['DRAFT', 'SENT', 'RECEIVED', 'CANCELLED'] &&
+             data.lines is list && data.lines.size() <= 50 && (data.lines.size() == 0 || data.lines[0] is map) &&
+             data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 10000000 &&
+             data.notes is string && data.notes.size() <= 400 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId}/inventory_items/{itemId} {
+      allow list: if isOwner(userId);
+      allow get, delete: if isOwner(userId) && isValidId(itemId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(itemId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'name', 'sku', 'category', 'storageLocation',
+                         'quantity', 'parLevel', 'reorderPoint', 'unit', 'unitCost',
+                         'dateType', 'vendorId', 'vendorName', 'notes', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'sku', 'category', 'storageLocation',
+                         'quantity', 'parLevel', 'reorderPoint', 'unit', 'unitCost',
+                         'dateType', 'expiryDateMillis', 'vendorId', 'vendorName', 'notes', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidInventoryItem(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(itemId) &&
+                       isValidInventoryItem(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Quick stock count adjustment
+                         incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt']) ||
+                         // Action 2: Full ingredient/supply update
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'sku', 'category', 'storageLocation', 'quantity',
+                           'parLevel', 'reorderPoint', 'unit', 'unitCost', 'dateType',
+                           'expiryDateMillis', 'vendorId', 'vendorName', 'notes', 'updatedAt'
+                         ])
+                       );
+    }
+
+    match /users/{userId}/vendors/{vendorId} {
+      allow list: if isOwner(userId);
+      allow get, delete: if isOwner(userId) && isValidId(vendorId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(vendorId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'name', 'contactName', 'phone', 'email',
+                         'category', 'leadTimeDays', 'notes', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'contactName', 'phone', 'email',
+                         'category', 'leadTimeDays', 'notes', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidVendor(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(vendorId) &&
+                       isValidVendor(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'contactName', 'phone', 'email', 'category',
+                         'leadTimeDays', 'notes', 'updatedAt'
+                       ]);
+    }
+
+    match /users/{userId}/purchase_orders/{orderId} {
+      allow list: if isOwner(userId);
+      allow get, delete: if isOwner(userId) && isValidId(orderId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(orderId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'poNumber', 'vendorId', 'vendorName', 'status',
+                         'lines', 'totalAmount', 'notes', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'poNumber', 'vendorId', 'vendorName', 'status',
+                         'lines', 'totalAmount', 'notes', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().status in ['DRAFT', 'SENT'] &&
+                       isValidPurchaseOrder(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(orderId) &&
+                       isValidPurchaseOrder(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().poNumber == existing().poNumber &&
+                       incoming().createdAt == existing().createdAt &&
+                       !(existing().status in ['RECEIVED', 'CANCELLED']) && (
+                         // Action 1: Lifecycle status transition
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                         // Action 2: Edit draft purchase order details
+                         (existing().status == 'DRAFT' && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'vendorId', 'vendorName', 'lines', 'totalAmount', 'notes', 'updatedAt'
+                         ]))
+                       );
+    }
+  }
+}

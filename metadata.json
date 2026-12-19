@@ -1,0 +1,6 @@
+{
+  "name": "StockLine",
+  "description": "Dark-mode cafe and restaurant inventory manager with barcode scanning, real-time low-stock and expiry alerts, vendor directory, and purchase order generation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
