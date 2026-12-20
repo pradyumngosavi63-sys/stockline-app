@@ -75,20 +75,54 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ ! -f app/google-services.json ]; then
-            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-              if ! python3 -c "import json; json.load(open('app/google-services.json'))" 2>/dev/null; then
-                rm -f app/google-services.json
-                echo "### Error: Invalid JSON in GOOGLE_SERVICES_JSON secret" >> "$GITHUB_STEP_SUMMARY"
-                echo "Copy the full contents of \`app/google-services.json\` into the secret." >> "$GITHUB_STEP_SUMMARY"
-                exit 1
-              fi
-              echo "Restored valid app/google-services.json from secret"
-            else
+            if [ -z "$GOOGLE_SERVICES_JSON" ]; then
               echo "### Error: Missing GOOGLE_SERVICES_JSON secret" >> "$GITHUB_STEP_SUMMARY"
               echo "Add a repository secret named \`GOOGLE_SERVICES_JSON\` containing the contents of \`app/google-services.json\`." >> "$GITHUB_STEP_SUMMARY"
               exit 1
             fi
+            python3 - <<'PY'
+          import base64, json, os, sys
+
+          raw = os.environ.get("GOOGLE_SERVICES_JSON", "")
+          text = raw.lstrip("\ufeff").strip()
+
+          def try_parse(candidate):
+              obj = json.loads(candidate)
+              if not isinstance(obj, dict) or "project_info" not in obj or "client" not in obj:
+                  return None, "JSON parsed, but missing 'project_info' or 'client' (not a valid google-services.json)"
+              return obj, None
+
+          obj = None
+          err = None
+          try:
+              obj, err = try_parse(text)
+          except Exception as e:
+              err = str(e)
+              # Also allow base64-encoded google-services.json
+              try:
+                  decoded = base64.b64decode("".join(text.split())).decode("utf-8-sig").strip()
+                  obj, err = try_parse(decoded)
+                  if obj is not None:
+                      text = decoded
+              except Exception:
+                  pass
+
+          if obj is None:
+              summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary_path:
+                  with open(summary_path, "a") as f:
+                      f.write("### Error: Invalid JSON in GOOGLE_SERVICES_JSON secret\n")
+                      f.write(f"- Length: `{len(text)}` chars, `{len(text.splitlines())}` lines\n")
+                      f.write(f"- Starts with `{{`: `{'YES' if text.startswith('{') else 'NO'}`\n")
+                      f.write(f"- Ends with `}}`: `{'YES' if text.endswith('}') else 'NO'}`\n")
+                      f.write(f"- Reason: `{err}`\n\n")
+                      f.write("Make sure you copied the **entire** `app/google-services.json` from the first `{` to the last `}` (no file name, no line numbers).\n")
+              sys.exit(1)
+
+          with open("app/google-services.json", "w", encoding="utf-8") as out:
+              out.write(text)
+          print(f"Restored valid app/google-services.json ({len(text.splitlines())} lines)")
+          PY
           fi
 
       - name: Build Debug APK
